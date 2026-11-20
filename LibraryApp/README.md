@@ -1,9 +1,5 @@
 # Library App
 
-An Android app.
-It continues the HW1 console Library project: browse books, search, filter by genre,
-borrow and return books, and add new books.
-
 ## How to run
 1. Open the project in Android Studio and wait for Gradle sync.
 2. Select an emulator or a connected device and click Run.

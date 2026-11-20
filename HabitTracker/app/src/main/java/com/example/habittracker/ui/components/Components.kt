@@ -51,15 +51,33 @@ fun FilterRow(selected: HabitFilter, onSelect: (HabitFilter) -> Unit, modifier: 
 }
 
 @Composable
+fun ConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
 fun HabitCard(
     item: HabitItem,
+    onClick: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(onClick = onClick, modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -67,9 +85,11 @@ fun HabitCard(
             Checkbox(checked = item.doneToday, onCheckedChange = { onToggle() })
             Column(Modifier.weight(1f)) {
                 Text(item.habit.name, style = MaterialTheme.typography.titleMedium)
-                Text(item.habit.goal, style = MaterialTheme.typography.bodySmall)
+                if (item.habit.goal.isNotBlank()) {
+                    Text(item.habit.goal, style = MaterialTheme.typography.bodySmall)
+                }
                 Text(
-                    "Streak: ${item.streak} day(s)",
+                    "Streak: ${item.progress.currentStreak} day(s)",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.tertiary
                 )
@@ -81,19 +101,15 @@ fun HabitCard(
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete habit?") },
-            text = { Text("\"${item.habit.name}\" and its history will be removed.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDelete()
-                }) { Text("Delete") }
+        ConfirmDialog(
+            title = "Delete habit?",
+            message = "\"${item.habit.name}\" and its history will be removed. You can undo right after.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
-            }
+            onDismiss = { confirmDelete = false }
         )
     }
 }

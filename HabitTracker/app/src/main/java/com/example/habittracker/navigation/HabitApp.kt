@@ -1,6 +1,8 @@
 package com.example.habittracker.navigation
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
@@ -9,8 +11,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,31 +28,43 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.habittracker.ui.HabitViewModel
-import com.example.habittracker.ui.screens.AddHabitScreen
+import com.example.habittracker.ui.screens.ActivityScreen
+import com.example.habittracker.ui.screens.HabitDetailScreen
+import com.example.habittracker.ui.screens.HabitFormScreen
 import com.example.habittracker.ui.screens.HabitsScreen
 import com.example.habittracker.ui.screens.StatsScreen
-import androidx.compose.foundation.layout.padding
 
 object Routes {
     const val HABITS = "habits"
     const val STATS = "stats"
+    const val ACTIVITY = "activity"
     const val ADD = "add"
+    const val DETAIL = "detail/{habitId}"
+    const val EDIT = "edit/{habitId}"
+
+    fun detail(id: Long) = "detail/$id"
+    fun edit(id: Long) = "edit/$id"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
     Tab(Routes.HABITS, "Habits", Icons.Default.CheckCircle),
-    Tab(Routes.STATS, "Stats", Icons.Default.DateRange)
+    Tab(Routes.STATS, "Stats", Icons.Default.DateRange),
+    Tab(Routes.ACTIVITY, "Activity", Icons.AutoMirrored.Filled.List)
 )
 
+private val habitIdArg = listOf(navArgument("habitId") { type = NavType.LongType })
+
 @Composable
-fun HabitApp(viewModel: HabitViewModel = viewModel()) {
+fun HabitApp(viewModel: HabitViewModel = viewModel(factory = HabitViewModel.Factory)) {
     val navController = rememberNavController()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -57,7 +73,14 @@ fun HabitApp(viewModel: HabitViewModel = viewModel()) {
 
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+            viewModel.messages.collect { message ->
+                val result = snackbarHostState.showSnackbar(
+                    message = message.text,
+                    actionLabel = if (message.canUndo) "Undo" else null,
+                    duration = if (message.canUndo) SnackbarDuration.Long else SnackbarDuration.Short
+                )
+                if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
+            }
         }
     }
 
@@ -101,16 +124,47 @@ fun HabitApp(viewModel: HabitViewModel = viewModel()) {
                     state = state,
                     onFilter = viewModel::setFilter,
                     onToggle = viewModel::toggleToday,
-                    onDelete = viewModel::deleteHabit
+                    onDelete = viewModel::deleteHabit,
+                    onOpen = { navController.navigate(Routes.detail(it)) }
                 )
             }
             composable(Routes.STATS) {
                 StatsScreen(state = state)
             }
+            composable(Routes.ACTIVITY) {
+                ActivityScreen(entries = state.activity, onClear = viewModel::clearActivity)
+            }
+            composable(Routes.DETAIL, arguments = habitIdArg) { entry ->
+                val id = entry.arguments?.getLong("habitId") ?: -1L
+                HabitDetailScreen(
+                    item = state.allItems.firstOrNull { it.habit.id == id },
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Routes.edit(id)) },
+                    onDelete = {
+                        viewModel.deleteHabit(id)
+                        navController.popBackStack()
+                    },
+                    onToggleDay = { viewModel.toggleDay(id, it) }
+                )
+            }
             composable(Routes.ADD) {
-                AddHabitScreen(
+                HabitFormScreen(
+                    existing = null,
+                    existingNames = state.allItems.map { it.habit.name },
                     onSave = { name, goal ->
-                        viewModel.addHabit(name, goal)
+                        viewModel.saveHabit(null, name, goal)
+                        navController.popBackStack()
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(Routes.EDIT, arguments = habitIdArg) { entry ->
+                val id = entry.arguments?.getLong("habitId") ?: -1L
+                HabitFormScreen(
+                    existing = state.allItems.firstOrNull { it.habit.id == id }?.habit,
+                    existingNames = state.allItems.filter { it.habit.id != id }.map { it.habit.name },
+                    onSave = { name, goal ->
+                        viewModel.saveHabit(id, name, goal)
                         navController.popBackStack()
                     },
                     onBack = { navController.popBackStack() }

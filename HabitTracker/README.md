@@ -1,39 +1,31 @@
 # HabitTracker
 
-HabitTracker is an Android habit tracker built with Kotlin, Jetpack Compose and Material 3.
-
-## Features
-
-1. **Daily checklist**: add habits with a name and a goal, tick them off for today, and see overall progress in a progress bar.
-2. **Streaks and filtering**: every habit shows its current streak of consecutive days. Filter between All, Pending and Done.
-3. **Statistics**: total habits, habits done today, best streak, and a bar chart of completions for the last 7 days.
-4. **Safe editing**: input validation on the add form, a confirmation dialog before deleting, and snackbar feedback after changes.
+HabitTracker is an Android app built with Kotlin, Jetpack Compose and Material 3. All data is stored locally with Room.
 
 ## Screenshots
 
-| Habits | Add habit | Statistics |
+| Habits | Habit details | Activity |
 |---|---|---|
-| ![Habits](screenshots/habits.png) | ![Add habit](screenshots/add_habit.png) | ![Statistics](screenshots/stats.png) |
+| ![Habits](screenshots/habits.png) | ![Habit details](screenshots/habit_detail.png) | ![Activity](screenshots/activity.png) |
 
-1. **Habits screen** (`screenshots/habits.png`): the "Today" header with "1 of 3 habits completed" and a progress bar, the All / Pending / Done filter chips, and habit cards. Each card has a checkbox, the habit name and goal, a streak counter and a delete icon. A floating "+" button is in the bottom corner and the bottom navigation bar highlights "Habits".
-2. **Add habit screen** (`screenshots/add_habit.png`): a back arrow with the "New habit" title, a "Habit name" text field showing the red "Name cannot be empty" error after pressing Save with an empty name, an optional "Daily goal" field, and a full-width "Save habit" button. The bottom bar and FAB are hidden here.
-3. **Statistics screen** (`screenshots/stats.png`): three stat cards (Habits, Done today, Best streak) above a card titled "Completions, last 7 days" with seven vertical bars labelled by weekday, each topped by its count. The "Stats" tab is highlighted in the bottom bar.
+1. **Habits screen** (`screenshots/habits.png`): the "Today" header and a progress bar, the All / Pending / Done filter chips, and habit cards. Each card shows a checkbox, name, goal, streak and a delete icon. A floating "+" button sits in the corner and the bottom bar highlights "Habits".
+2. **Habit details screen** (`screenshots/habit_detail.png`): the habit name with back, edit and delete icons. Below are four stat cards (Current streak, Best streak, Last 30 days %, Total check-ins) and a grid of 30 day cells in rows of seven. Completed days are filled with the primary color and today has an outline.
+3. **Activity screen** (`screenshots/activity.png`): a list of logged actions such as `Completed "{Activity}"`, `Deleted "{Activity}"` and `Restored "{Activity}"`, each with a date and time, and a "Clear" button at the top. The "Activity" tab is highlighted.
 
-## Architecture
+## Architecture (MVVM)
 
-- `model/`: `Habit` data class (with streak logic) and `HabitFilter` enum.
-- `data/`: `HabitRepository` holds the habits in a `MutableStateFlow` and exposes read-only `StateFlow`.
-- `ui/HabitViewModel.kt`: combines repository data and the selected filter into one `HabitUiState` exposed as `StateFlow`. A `SharedFlow` carries one-off snackbar messages.
-- `ui/screens/` and `ui/components/`: stateless screens and reusable composables (`StatCard`, `FilterRow`, `HabitCard`).
-- `navigation/HabitApp.kt`: `NavHost`, bottom navigation, FAB, and lifecycle-aware collection with `collectAsStateWithLifecycle` and `repeatOnLifecycle`.
+- `model/`: plain Kotlin data classes (`Habit`, `ActivityEntry`, `HabitProgress`), `HabitFilter`, streak calculation (`computeProgress`) and input validation (`validateHabitInput`).
+- `data/local/`: Room. `HabitEntity`, `CompletionEntity` (foreign key to the habit, cascade delete) and `ActivityEntity`, plus `HabitDao` and `AppDatabase`.
+- `data/HabitRepository.kt`: the only class that touches the DAO. It exposes Room `Flow`s mapped to model classes and suspend functions for add, update, toggle, delete, restore and clear.
+- `ui/HabitViewModel.kt`: combines the repository flows and the selected filter into one `HabitUiState` exposed as `StateFlow`. A `SharedFlow` carries one-off messages. All user actions are ViewModel methods that run in `viewModelScope`.
+- `ui/screens/` and `ui/components/`: stateless composables that receive state and callbacks (state hoisting), with reusable pieces like `HabitCard`, `StatCard`, `FilterRow` and `ConfirmDialog`.
+- `navigation/HabitApp.kt`: Navigation Compose graph with three tabs (Habits, Stats, Activity) and detail, add and edit destinations. State is collected with `collectAsStateWithLifecycle()`.
 
-State handling: UI state is hoisted to the ViewModel and screens receive state and callbacks. Form fields and the delete dialog use `rememberSaveable`, so they survive rotation. The ViewModel survives configuration changes, so habits and the selected filter are kept.
+Data flow: UI event, then ViewModel method, then Repository, then DAO writes to Room. Room emits new data through `Flow`, the ViewModel rebuilds `HabitUiState`, and every screen updates by itself.
 
 ## Running
 
-1. Install Android Studio (Koala or newer).
+1. Install Android Studio (Koala or newer) with JDK 17.
 2. Clone the repository and choose **File > Open** on the project folder.
-3. Wait for Gradle sync (Android Studio creates the Gradle wrapper files if missing).
+3. Wait for Gradle sync (Room's compiler runs through KSP, no extra setup needed).
 4. Select an emulator or device running Android 8.0 (API 26) or higher and press **Run**.
-
-Note: data is kept in memory, so it resets when the app process is killed.

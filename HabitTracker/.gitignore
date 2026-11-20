@@ -7,11 +7,9 @@
 /captures/
 .externalNativeBuild/
 .cxx/
+.kotlin/
 *.apk
 *.aab
 *.keystore
 *.jks
 app/build/
-.kotlin/
-gradle-daemon-jvm.properties
-libs.versions.toml
