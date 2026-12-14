@@ -13,4 +13,4 @@
 *.keystore
 *.jks
 app/build/
-app/google-services.json
+google-services.json
